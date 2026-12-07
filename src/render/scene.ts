@@ -8,8 +8,11 @@ const DIR_ROT: Record<Dir, number> = { up: 0, down: Math.PI, left: Math.PI / 2, 
 const P = PALETTE;
 const PLAYER_TIER_MODELS = ['player', 'player_t1', 'player_t2', 'player_t3'] as const;
 
+/** All-Rounder keeps the weapon-tier models; other classes show their own model (tier is on the HUD). */
 function tankModel(t: Tank): keyof ModelSet {
-  return t.kind === 'player' ? PLAYER_TIER_MODELS[Math.min(t.tier, 3)] : 'grunt';
+  if (t.kind !== 'player') return 'grunt';
+  if (t.cls === 'vanguard') return PLAYER_TIER_MODELS[Math.min(t.tier, 3)];
+  return `cls_${t.cls}` as keyof ModelSet;
 }
 
 /** Voxel renderer. Reads sim state, never writes it. */
@@ -90,6 +93,14 @@ export class SceneRenderer {
     return m;
   }
 
+  private placeSub(si: number, tile: Tile): void {
+    const W = this.world.width * 2;
+    const sx = si % W, sy = Math.floor(si / W);
+    const m = this.place(tile === Tile.Brick ? 'brick' : 'steel', sx / 2 + 0.25, sy / 2 + 0.25, VOXEL);
+    m.userData.brick = tile === Tile.Brick;
+    this.subMeshes.set(si, m);
+  }
+
   private buildMap(): void {
     const { width, height, tiles } = this.world;
     // border frame under the map
@@ -117,10 +128,7 @@ export class SceneRenderer {
         for (let dy = 0; dy < 2; dy++)
           for (let dx = 0; dx < 2; dx++) {
             const si = (ty * 2 + dy) * width * 2 + tx * 2 + dx;
-            if (!this.world.sub[si]) continue;
-            const m = this.place(tile === Tile.Brick ? 'brick' : 'steel', tx + 0.25 + dx * 0.5, ty + 0.25 + dy * 0.5, VOXEL);
-            m.userData.brick = tile === Tile.Brick;
-            this.subMeshes.set(si, m);
+            if (this.world.sub[si]) this.placeSub(si, tile);
           }
       }
     });
@@ -161,6 +169,10 @@ export class SceneRenderer {
         this.particles.burst(e.pos.x, 0.4, e.pos.y, [P.gold, P.goldLight, P.white], 40, 2);
       } else if (e.type === 'powerUp') {
         this.particles.burst(e.pos.x, 0.3, e.pos.y, [P.goldLight, P.white], 16, 1);
+      } else if (e.type === 'build') {
+        this.particles.burst(e.pos.x, 0.2, e.pos.y, [P.mortar, P.brickLight, P.cyan], 14, 1);
+      } else if (e.type === 'fizzle') {
+        this.particles.burst(e.pos.x, 0.35, e.pos.y, [P.silver, P.iron], 5, 0.6);
       } else if (e.type === 'spawn') {
         this.particles.burst(e.pos.x, 0.1, e.pos.y, [P.cyan, P.white], 20, 1.2);
       }
@@ -181,6 +193,13 @@ export class SceneRenderer {
       if (w.sub[si]) continue;
       this.mapGroup.remove(mesh);
       this.subMeshes.delete(si);
+    }
+    // rebuilt walls and Engineer barriers
+    const W2 = w.width * 2;
+    for (let si = 0; si < w.sub.length; si++) {
+      if (!w.sub[si] || this.subMeshes.has(si)) continue;
+      const tile = w.tiles[Math.floor(Math.floor(si / W2) / 2) * w.width + Math.floor((si % W2) / 2)];
+      if (tile === Tile.Brick || tile === Tile.Steel) this.placeSub(si, tile);
     }
 
     // foliage shredded by heavy shells
@@ -222,7 +241,9 @@ export class SceneRenderer {
         m.scale.setScalar(1.5);
         this.bulletMeshes.set(b.id, m);
       }
-      m.position.set(b.pos.x, 0.35, b.pos.y);
+      // artillery shells arc high over walls
+      const arc = b.lob ? Math.sin(Math.PI * (1 - b.lob.left / b.lob.total)) * 1.6 : 0;
+      m.position.set(b.pos.x, 0.35 + arc, b.pos.y);
       m.rotation.y = DIR_ROT[b.dir];
     }
     for (const [id, m] of this.bulletMeshes) if (!live.has(id)) { this.mapGroup.remove(m); this.bulletMeshes.delete(id); }

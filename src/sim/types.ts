@@ -1,3 +1,5 @@
+import type { TankClassId } from './classes';
+
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 export enum Tile {
@@ -34,6 +36,12 @@ export interface Tank {
   tier: number;
   /** Enemy flashes and drops a power-up when hit. */
   carrier: boolean;
+  /** Player class (enemies use 'vanguard' stats where it matters). */
+  cls: TankClassId;
+  /** Ticks left frozen after a turn (Sniper's slow traverse). */
+  turnLock: number;
+  /** Ticks until the alt ability (Engineer barrier) is ready. */
+  abilityCd: number;
 }
 
 export type PowerUpKind = 'shellPlus';
@@ -55,11 +63,23 @@ export interface Bullet {
   speed: number;
   /** Weapon tier of the tank that fired it (0 if omitted). Tier 3 breaks steel and clears foliage. */
   tier?: number;
+  /** Tiles left before the shell fizzles (undefined = unlimited). */
+  left?: number;
+  /** Breaks steel sub-blocks (default: tier ≥ 3). */
+  breaksSteel?: boolean;
+  /** Siege: clears 2 tiles wide × 1 tile deep of wall per hit. */
+  wide?: boolean;
+  /** Sniper: destroys enemy shells head-on and flies on. */
+  duelist?: boolean;
+  /** Artillery: arcs over everything and bursts when `left` reaches 0 (tiles). */
+  lob?: { left: number; total: number };
 }
 
 export type SimEvent =
   | { type: 'explode'; pos: Vec2; big: boolean }
   | { type: 'wallHit'; pos: Vec2; tile: Tile }
+  | { type: 'build'; pos: Vec2 }
+  | { type: 'fizzle'; pos: Vec2 }
   | { type: 'spawn'; pos: Vec2; tankId: string }
   | { type: 'powerUp'; pos: Vec2; kind: PowerUpKind }
   | { type: 'pickup'; pos: Vec2; kind: PowerUpKind; tankId: string; tier: number };
@@ -85,6 +105,12 @@ export interface World {
   coreAlive: boolean;
   lives: number;
   playerSpawn: Vec2;
+  /** Class the player (re)spawns as. */
+  playerClass: TankClassId;
+  /** Brick tiles of the Core's walls at stage start (tile indices), for the Engineer to rebuild. */
+  baseWalls: number[];
+  /** Ticks until the Engineer rebuilds the next wall sub-block. */
+  repairIn: number;
   enemySpawns: Vec2[];
   /** Enemies still to spawn this stage. */
   enemiesLeft: number;
@@ -101,4 +127,6 @@ export interface InputCommand {
   tankId: string;
   move: Dir | null;
   fire?: boolean;
+  /** Class ability (Engineer: drop a brick barrier). */
+  alt?: boolean;
 }

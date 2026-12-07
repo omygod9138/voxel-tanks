@@ -1,3 +1,4 @@
+import type { TankClassId } from './classes';
 import { Tile, type Vec2, type World } from './types';
 
 const CHARS: Record<string, Tile> = {
@@ -16,6 +17,7 @@ export interface StageOptions {
   enemies?: number;
   lives?: number;
   seed?: number;
+  playerClass?: TankClassId;
 }
 
 /**
@@ -44,8 +46,18 @@ export function parseMap(rows: string[], opts: StageOptions = {}): World {
     const tx = i % width, ty = Math.floor(i / width);
     for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) sub[(ty * 2 + dy) * width * 2 + tx * 2 + dx] = 1;
   });
+  // brick within 2 tiles of the Core = its walls
+  const cores = tiles.flatMap((t, i) => (t === Tile.Core ? [i] : []));
+  const baseWalls = tiles.flatMap((t, i) => {
+    if (t !== Tile.Brick) return [];
+    const x = i % width, y = Math.floor(i / width);
+    return cores.some((c) => Math.abs((c % width) - x) <= 2 && Math.abs(Math.floor(c / width) - y) <= 2) ? [i] : [];
+  });
   return {
     width, height, tiles, sub,
+    playerClass: opts.playerClass ?? 'vanguard',
+    baseWalls,
+    repairIn: 0,
     tanks: [], bullets: [], powerUps: [], enemiesSpawned: 0, tick: 0,
     status: 'playing',
     coreAlive: true,
@@ -65,11 +77,11 @@ export function tileAt(world: World, x: number, y: number): Tile {
 }
 
 /** Is the half-tile cell (sx, sy) solid for tanks? Coordinates on the 2× sub grid. */
-export function subBlocksTank(world: World, sx: number, sy: number): boolean {
+export function subBlocksTank(world: World, sx: number, sy: number, amphibious = false): boolean {
   if (sx < 0 || sy < 0 || sx >= world.width * 2 || sy >= world.height * 2) return true; // map edge
   const tile = tileAt(world, Math.floor(sx / 2), Math.floor(sy / 2));
   if (tile === Tile.Brick || tile === Tile.Steel) return world.sub[sy * world.width * 2 + sx] === 1;
-  return tile === Tile.Water || tile === Tile.Core;
+  return (tile === Tile.Water && !amphibious) || tile === Tile.Core;
 }
 
 export function hasSub(world: World, sx: number, sy: number): boolean {

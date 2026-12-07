@@ -11,7 +11,7 @@ interface Treads {
   h: number; // height (z 0..h-1)
 }
 
-function treads(m: VoxelModel, t: Treads): void {
+export function treads(m: VoxelModel, t: Treads): void {
   for (let x = t.x0; x < t.x0 + t.w; x++) {
     m.box(x, t.y0, 0, x, t.y1, t.h - 1, 'slate');
   }
@@ -27,7 +27,7 @@ function treads(m: VoxelModel, t: Treads): void {
   for (let y = t.y0 + 2; y <= t.y1 - 2; y += 3) m.set(t.x0, y, 1, 'steel');
 }
 
-function barrel(m: VoxelModel, x: number, y0: number, y1: number, z: number, thick: 1 | 2, c: ColorName = 'steel'): void {
+export function barrel(m: VoxelModel, x: number, y0: number, y1: number, z: number, thick: 1 | 2, c: ColorName = 'steel'): void {
   m.box(x, y0, z, x + thick - 1, y1, z + thick - 1, c);
   // muzzle ring
   m.box(x - 1 + (thick === 2 ? 0 : 0), y1, z, x + thick - 1, y1, z + thick - 1, 'iron');

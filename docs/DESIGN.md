@@ -67,6 +67,27 @@ E......E.......E
 
 Waves: 4 waves × 4–6 enemies per stage; max 4 enemies alive at once.
 
+### Player classes
+
+Picked before each stage (with the map). **All-Rounder is the default.** Weapon tiers (Shell+) stack on top. Stats live in `src/sim/classes.ts`.
+
+| Class | Speed | Hits | Range (tiles) | Terrain / special rule |
+|---|---|---|---|---|
+| All-Rounder | 3 | 1 | 8 | Standard |
+| Scout | 4.5 | 1 | 6 | Ignores mud; enemy shells miss it in foliage |
+| Juggernaut | 2 | 4 | 7 | Crushes brick and foliage it drives into |
+| Sniper | 3 | 1 | 16 | Fastest shells win head-on duels; 0.2 s pause when turning |
+| Siege | 2.5 | 2 | 6 | Wide shells clear 2 tiles × 1 tile of brick; break steel from Shell+ 1 |
+| Amphibious | 3 | 1 | 8 | Drives over water |
+| Artillery | 2.5 | 1 | lob 4 | Shells arc over all walls and burst 4 tiles ahead (3×3 splash); no point-blank hits |
+| Engineer | 3 | 2 | 7 | Rebuilds Core walls when within 5 tiles; K / Shift drops a brick barrier (3 s cooldown) |
+
+Enemy shells keep unlimited range.
+
+### Maps (one showcase per class)
+
+Crossroads (All-Rounder) · Long Grass (Scout: mud + flank spawns) · The Gate (Juggernaut: 1-tile steel chokepoints) · Long Range (Sniper: long lanes) · Brick Maze (Siege) · Delta (Amphibious: rivers with edge-only bridges) · Bunkers (Artillery: steel cover) · Last Stand (Engineer: 24 enemies on the Core). Defined in `src/stages/index.ts`.
+
 ## 5. Power-ups (drop from flashing enemies)
 
 | Power-up | Effect |

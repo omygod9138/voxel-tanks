@@ -6,11 +6,18 @@
     <title>voxel-tanks</title>
     <style>
       html, body { margin: 0; height: 100%; background: #111; overflow: hidden; }
-      #hud { position: fixed; top: 8px; left: 8px; color: #ddd; font: 14px monospace; }
+      #hud { position: fixed; top: 10px; left: 12px; color: #e6e8ec; font: 600 15px system-ui, sans-serif; letter-spacing: .02em; }
+      #help { position: fixed; bottom: 10px; left: 12px; color: #8b95a3; font: 13px system-ui, sans-serif; }
+      #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        color: #fff; font: 800 44px system-ui, sans-serif; letter-spacing: .08em; text-shadow: 0 3px 0 #000; background: rgba(10, 12, 16, .45); }
+      #overlay[hidden] { display: none; }
+      #overlay small { font: 500 16px system-ui, sans-serif; letter-spacing: .04em; margin-top: 10px; color: #c4ccd6; }
     </style>
   </head>
   <body>
-    <div id="hud">WASD / arrows to move · prototype v0.1</div>
+    <div id="hud"></div>
+    <div id="overlay" hidden></div>
+    <div id="help">WASD / arrows move · Space / J fire · Esc pause · <a href="models.html" style="color:#8b95a3">model gallery</a></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Tile, parseMap, step, tileAt, TICK_RATE, type World } from '../src/sim';
+import { makeTank, parseMap, step, Tile, tileAt, TICK_RATE, type World } from '../src/sim';
 
 function worldWithTank(rows: string[], x: number, y: number): World {
   const w = parseMap(rows);
-  w.tanks.push({ id: 'p1', pos: { x, y }, dir: 'up', speed: 3 });
+  w.tanks.push(makeTank(w, 'p1', 'player', { x, y }, 'up'));
   return w;
 }
 

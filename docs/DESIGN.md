@@ -130,8 +130,8 @@ flowchart TB
 
 ## 10. Roadmap
 
-1. ✅ Design doc + CI/CD (this)
-2. Playable prototype: one stage, player, Grunts, bricks, Core, win/lose
+1. ✅ Design doc + CI/CD
+2. ✅ Playable prototype: one stage, player, Grunts, bricks, Core, win/lose (+ voxel art v1)
 3. Content: all tiles, enemies, power-ups, stages, Vue HUD/menus, audio, voxel models
 4. Online co-op via WebRTC
 

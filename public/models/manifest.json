@@ -10,6 +10,33 @@
       "voxels": 982
     },
     {
+      "name": "player_t1",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 994
+    },
+    {
+      "name": "player_t2",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 990
+    },
+    {
+      "name": "player_t3",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 1040
+    },
+    {
       "name": "player2",
       "size": [
         16,
@@ -17,6 +44,33 @@
         10
       ],
       "voxels": 982
+    },
+    {
+      "name": "player2_t1",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 994
+    },
+    {
+      "name": "player2_t2",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 990
+    },
+    {
+      "name": "player2_t3",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 1040
     },
     {
       "name": "grunt",

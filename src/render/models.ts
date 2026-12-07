@@ -5,11 +5,11 @@ import { VOXLoader, buildMesh } from 'three/examples/jsm/loaders/VOXLoader.js';
 export const VOXEL = 1 / 16;
 
 export type ModelName =
-  | 'player' | 'player2' | 'grunt' | 'scout' | 'bruiser' | 'sapper' | 'shell'
-  | 'brick' | 'steel' | 'water_0' | 'water_1' | 'foliage' | 'mud' | 'floor' | 'core';
+  | 'player' | 'player_t1' | 'player_t2' | 'player_t3' | 'player2' | 'grunt' | 'scout' | 'bruiser' | 'sapper' | 'shell'
+  | 'brick' | 'steel' | 'water_0' | 'water_1' | 'foliage' | 'mud' | 'floor' | 'core' | 'pu_shellPlus';
 
 export const GAME_MODELS: ModelName[] = [
-  'player', 'grunt', 'shell', 'brick', 'steel', 'water_0', 'water_1', 'foliage', 'mud', 'floor', 'core',
+  'player', 'player_t1', 'player_t2', 'player_t3', 'grunt', 'shell', 'pu_shellPlus', 'brick', 'steel', 'water_0', 'water_1', 'foliage', 'mud', 'floor', 'core',
 ];
 
 export type ModelSet = Record<ModelName, THREE.Mesh>;

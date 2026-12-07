@@ -46,7 +46,7 @@ export function parseMap(rows: string[], opts: StageOptions = {}): World {
   });
   return {
     width, height, tiles, sub,
-    tanks: [], bullets: [], tick: 0,
+    tanks: [], bullets: [], powerUps: [], enemiesSpawned: 0, tick: 0,
     status: 'playing',
     coreAlive: true,
     lives: opts.lives ?? 3,

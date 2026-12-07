@@ -71,12 +71,23 @@ Waves: 4 waves × 4–6 enemies per stage; max 4 enemies alive at once.
 
 | Power-up | Effect |
 |---|---|
-| Shell+ | Weapon tier +1 (T2 faster shots, T3 breaks steel) |
+| Shell+ | Weapon tier +1, max 3 (see below) |
 | Shield | 8 s invulnerable |
 | Freeze | Enemies stop for 6 s |
 | Fortify | Core walls become steel for 15 s |
 | EMP | Destroy all enemies on screen |
 | Repair | +1 life |
+
+**Weapon tiers** (player tank model changes per tier; all lost on death):
+
+| Tier | Effect | Look |
+|---|---|---|
+| 0 | base | single gun |
+| 1 | shells 1.5× faster | muzzle brake, rear vents |
+| 2 | + 2 shells in flight | twin guns |
+| 3 | + shells break steel, shred foliage | heavy twin guns, armour skirts |
+
+Every 4th enemy of a stage is a **carrier** (flashes red); hitting it drops a power-up on a random open tile. One power-up on the map at a time; it vanishes after 20 s (blinks in the last 3 s). Only Shell+ drops so far.
 
 ## 6. Controls
 

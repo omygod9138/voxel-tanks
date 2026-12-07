@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>voxel-tanks · model gallery</title>
+    <style>
+      html, body { margin: 0; background: #15171c; color: #e6e8ec; font: 14px system-ui, sans-serif; }
+      #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 1; }
+      .cell span, .cell small { z-index: 2; }
+      main { position: relative; padding: 16px 24px 48px; max-width: 1280px; margin: 0 auto; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: #8b95a3; margin: 24px 0 8px; }
+      p { color: #8b95a3; margin: 0 0 8px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+      .cell { height: 170px; border-radius: 8px; position: relative; }
+      .cell span { position: absolute; left: 8px; bottom: 6px; font-size: 12px; color: #c4ccd6; }
+      .cell small { position: absolute; right: 8px; bottom: 6px; font-size: 11px; color: #5d6573; }
+      .wide { height: 460px; }
+      #palette { display: flex; flex-wrap: wrap; gap: 4px; }
+      #palette i { width: 26px; height: 26px; border-radius: 4px; display: block; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <main>
+      <h1>voxel-tanks · model gallery</h1>
+      <p>Code-authored voxel models (src/art) exported to MagicaVoxel .vox and loaded with three.js VOXLoader. 16 voxels = 1 tile.</p>
+      <h2>Scene preview</h2>
+      <div class="grid" style="grid-template-columns: 1fr"><div class="cell wide" data-diorama><span>Diorama · game camera</span></div></div>
+      <div id="groups"></div>
+      <h2>Palette (32)</h2>
+      <div id="palette"></div>
+    </main>
+    <script type="module" src="/src/gallery.ts"></script>
+  </body>
+</html>

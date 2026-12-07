@@ -1,0 +1,199 @@
+{
+  "tanks": [
+    {
+      "name": "player",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 982
+    },
+    {
+      "name": "player2",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 982
+    },
+    {
+      "name": "grunt",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 978
+    },
+    {
+      "name": "scout",
+      "size": [
+        16,
+        16,
+        8
+      ],
+      "voxels": 522
+    },
+    {
+      "name": "bruiser",
+      "size": [
+        16,
+        16,
+        12
+      ],
+      "voxels": 1342
+    },
+    {
+      "name": "sapper",
+      "size": [
+        16,
+        16,
+        11
+      ],
+      "voxels": 985
+    },
+    {
+      "name": "shell",
+      "size": [
+        2,
+        4,
+        2
+      ],
+      "voxels": 16
+    }
+  ],
+  "tiles": [
+    {
+      "name": "brick",
+      "size": [
+        8,
+        8,
+        12
+      ],
+      "voxels": 767
+    },
+    {
+      "name": "steel",
+      "size": [
+        8,
+        8,
+        12
+      ],
+      "voxels": 764
+    },
+    {
+      "name": "water_0",
+      "size": [
+        16,
+        16,
+        2
+      ],
+      "voxels": 506
+    },
+    {
+      "name": "water_1",
+      "size": [
+        16,
+        16,
+        2
+      ],
+      "voxels": 506
+    },
+    {
+      "name": "foliage",
+      "size": [
+        16,
+        16,
+        14
+      ],
+      "voxels": 1915
+    },
+    {
+      "name": "mud",
+      "size": [
+        16,
+        16,
+        3
+      ],
+      "voxels": 374
+    },
+    {
+      "name": "floor",
+      "size": [
+        16,
+        16,
+        1
+      ],
+      "voxels": 256
+    }
+  ],
+  "base": [
+    {
+      "name": "core",
+      "size": [
+        32,
+        32,
+        26
+      ],
+      "voxels": 3440
+    }
+  ],
+  "powerups": [
+    {
+      "name": "pu_shellPlus",
+      "size": [
+        12,
+        3,
+        12
+      ],
+      "voxels": 312
+    },
+    {
+      "name": "pu_shield",
+      "size": [
+        12,
+        3,
+        12
+      ],
+      "voxels": 330
+    },
+    {
+      "name": "pu_freeze",
+      "size": [
+        12,
+        3,
+        12
+      ],
+      "voxels": 305
+    },
+    {
+      "name": "pu_fortify",
+      "size": [
+        12,
+        3,
+        12
+      ],
+      "voxels": 334
+    },
+    {
+      "name": "pu_emp",
+      "size": [
+        12,
+        3,
+        12
+      ],
+      "voxels": 304
+    },
+    {
+      "name": "pu_repair",
+      "size": [
+        12,
+        3,
+        12
+      ],
+      "voxels": 320
+    }
+  ]
+}

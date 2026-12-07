@@ -1,90 +1,209 @@
 import * as THREE from 'three';
-import { Tile, type World } from '../sim';
+import { Tile, type Dir, type SimEvent, type World } from '../sim';
+import { PALETTE } from '../art/palette';
+import { loadModels, VOXEL, type ModelSet } from './models';
+import { Particles } from './particles';
 
-const TILE_COLORS: Partial<Record<Tile, number>> = {
-  [Tile.Brick]: 0xb5562c,
-  [Tile.Steel]: 0x9aa4ad,
-  [Tile.Water]: 0x2f6fd6,
-  [Tile.Foliage]: 0x3f9a3a,
-  [Tile.Mud]: 0x6b4f2a,
-};
+const DIR_ROT: Record<Dir, number> = { up: 0, down: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 };
+const P = PALETTE;
 
-/** Placeholder renderer: coloured boxes until voxel models exist. Reads sim state, never writes it. */
+/** Voxel renderer. Reads sim state, never writes it. */
 export class SceneRenderer {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly tankMeshes = new Map<string, THREE.Mesh>();
+  private readonly particles = new Particles();
+  private mapGroup = new THREE.Group();
+  private readonly subMeshes = new Map<number, THREE.Mesh>();
+  private readonly waterFrames: [THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group()];
+  private readonly tankMeshes = new Map<string, THREE.Object3D>();
+  private readonly bulletMeshes = new Map<number, THREE.Object3D>();
+  private time = 0;
+  private world!: World;
 
-  constructor(private readonly world: World) {
+  private constructor(private readonly models: ModelSet, container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.shadowMap.enabled = true;
-    document.body.appendChild(this.renderer.domElement);
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(0x15171c);
-    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
-    const cx = world.width / 2;
-    const cz = world.height / 2;
-    this.camera.position.set(cx, world.height * 1.15, cz + world.height * 0.8);
-    this.camera.lookAt(cx, 0, cz);
+    this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+    this.scene.add(this.particles.mesh);
+    window.addEventListener('resize', () => this.resize());
+  }
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.2));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-    sun.position.set(cx - 6, 20, cz - 4);
-    sun.castShadow = true;
-    this.scene.add(sun);
+  static async create(world: World, container: HTMLElement = document.body): Promise<SceneRenderer> {
+    const r = new SceneRenderer((await loadModels()) as ModelSet, container);
+    r.setWorld(world);
+    return r;
+  }
 
+  /** (Re)build everything for a new world, e.g. on stage start / restart. */
+  setWorld(world: World): void {
+    this.world = world;
+    this.scene.remove(this.mapGroup);
+    this.mapGroup = new THREE.Group();
+    this.scene.add(this.mapGroup);
+    this.subMeshes.clear();
+    this.tankMeshes.clear();
+    this.bulletMeshes.clear();
+    this.waterFrames[0] = new THREE.Group();
+    this.waterFrames[1] = new THREE.Group();
+    this.mapGroup.add(...this.waterFrames);
+    this.buildLights();
     this.buildMap();
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+  }
+
+  private buildLights(): void {
+    const { width: w, height: h } = this.world;
+    this.mapGroup.add(new THREE.HemisphereLight(0xffffff, 0x404858, 1.5));
+    const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
+    sun.position.set(w / 2 - 6, 14, h / 2 + 6);
+    sun.target.position.set(w / 2, 0, h / 2);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const s = sun.shadow.camera;
+    s.left = s.bottom = -Math.max(w, h) * 0.75;
+    s.right = s.top = Math.max(w, h) * 0.75;
+    s.far = 60;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.02;
+    this.mapGroup.add(sun, sun.target);
+  }
+
+  private place(name: keyof ModelSet, x: number, z: number, y = 0, parent: THREE.Object3D = this.mapGroup): THREE.Mesh {
+    const m = this.models[name].clone();
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
   }
 
   private buildMap(): void {
     const { width, height, tiles } = this.world;
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(width, height),
-      new THREE.MeshStandardMaterial({ color: 0x2a2d33 }),
+    // border frame under the map
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.5, 0.25, height + 0.5),
+      new THREE.MeshStandardMaterial({ color: P.ink }),
     );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(width / 2, 0, height / 2);
-    ground.receiveShadow = true;
-    this.scene.add(ground);
+    frame.position.set(width / 2, -0.13, height / 2);
+    frame.receiveShadow = true;
+    this.mapGroup.add(frame);
 
-    const box = new THREE.BoxGeometry(1, 1, 1);
+    let coreX = 0, coreZ = 0, coreN = 0;
     tiles.forEach((tile, i) => {
-      const color = TILE_COLORS[tile];
-      if (color === undefined) return;
-      const flat = tile === Tile.Water || tile === Tile.Mud;
-      const mesh = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color }));
-      mesh.scale.y = flat ? 0.1 : 1;
-      mesh.position.set((i % width) + 0.5, mesh.scale.y / 2, Math.floor(i / width) + 0.5);
-      mesh.castShadow = !flat;
-      mesh.receiveShadow = true;
-      this.scene.add(mesh);
+      const tx = i % width, ty = Math.floor(i / width);
+      const cx = tx + 0.5, cz = ty + 0.5;
+      if (tile === Tile.Water) {
+        this.place('water_0', cx, cz, 0, this.waterFrames[0]);
+        this.place('water_1', cx, cz, 0, this.waterFrames[1]);
+        return;
+      }
+      this.place(tile === Tile.Mud ? 'mud' : 'floor', cx, cz);
+      if (tile === Tile.Foliage) this.place('foliage', cx, cz, VOXEL);
+      if (tile === Tile.Core) { coreX += cx; coreZ += cz; coreN++; }
+      if (tile === Tile.Brick || tile === Tile.Steel) {
+        for (let dy = 0; dy < 2; dy++)
+          for (let dx = 0; dx < 2; dx++) {
+            const si = (ty * 2 + dy) * width * 2 + tx * 2 + dx;
+            if (!this.world.sub[si]) continue;
+            const m = this.place(tile === Tile.Brick ? 'brick' : 'steel', tx + 0.25 + dx * 0.5, ty + 0.25 + dy * 0.5, VOXEL);
+            m.userData.brick = tile === Tile.Brick;
+            this.subMeshes.set(si, m);
+          }
+      }
     });
+    if (coreN) this.place('core', coreX / coreN, coreZ / coreN, VOXEL).name = 'core';
   }
 
   private resize(): void {
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    // back the camera off along its 55° view line until all map corners (and wall tops) are on screen
+    const { width, height } = this.world;
+    const tilt = THREE.MathUtils.degToRad(55);
+    const target = new THREE.Vector3(width / 2, 0, height / 2 + 0.3);
+    const corners = [0, width].flatMap((x) => [0, height].flatMap((z) => [0, 0.8].map((y) => new THREE.Vector3(x, y, z))));
+    const v = new THREE.Vector3();
+    for (let dist = 8; dist < 80; dist += 0.25) {
+      this.camera.position.set(target.x, Math.sin(tilt) * dist, target.z + Math.cos(tilt) * dist);
+      this.camera.lookAt(target);
+      this.camera.updateProjectionMatrix();
+      this.camera.updateMatrixWorld();
+      if (corners.every((c) => { v.copy(c).project(this.camera); return Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.9; })) break;
+    }
     this.camera.updateProjectionMatrix();
   }
 
-  render(): void {
-    for (const tank of this.world.tanks) {
-      let mesh = this.tankMeshes.get(tank.id);
-      if (!mesh) {
-        mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(0.9, 0.6, 0.9),
-          new THREE.MeshStandardMaterial({ color: 0xe8c547 }),
-        );
-        mesh.castShadow = true;
-        this.scene.add(mesh);
-        this.tankMeshes.set(tank.id, mesh);
+  /** Feed sim events from the ticks since the last frame (explosions, debris). */
+  handle(events: SimEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'explode') {
+        const n = e.big ? 60 : 12;
+        this.particles.burst(e.pos.x, 0.4, e.pos.y, [P.orange, P.goldLight, P.red, P.ink, P.white], n, e.big ? 3 : 1.5);
+      } else if (e.type === 'wallHit') {
+        const brick = e.tile === Tile.Brick;
+        this.particles.burst(e.pos.x, 0.45, e.pos.y, brick ? [P.brick, P.brickDark, P.mortar] : [P.silver, P.goldLight],
+          brick ? 18 : 6, brick ? 1.6 : 1);
+      } else if (e.type === 'spawn') {
+        this.particles.burst(e.pos.x, 0.1, e.pos.y, [P.cyan, P.white], 20, 1.2);
       }
-      mesh.position.set(tank.pos.x, 0.3, tank.pos.y);
     }
+  }
+
+  render(dt: number): void {
+    this.time += dt;
+    const w = this.world;
+
+    // water animation
+    const f = Math.floor(this.time * 2.5) % 2;
+    this.waterFrames[0].visible = f === 0;
+    this.waterFrames[1].visible = f === 1;
+
+    // destroyed wall sub-blocks
+    for (const [si, mesh] of this.subMeshes) {
+      if (w.sub[si]) continue;
+      this.mapGroup.remove(mesh);
+      this.subMeshes.delete(si);
+    }
+
+    // tanks
+    const seen = new Set<string>();
+    for (const t of w.tanks) {
+      seen.add(t.id);
+      let m = this.tankMeshes.get(t.id);
+      if (!m) {
+        m = this.place(t.kind === 'player' ? 'player' : 'grunt', 0, 0, VOXEL);
+        this.tankMeshes.set(t.id, m);
+      }
+      m.position.set(t.pos.x, VOXEL, t.pos.y);
+      m.rotation.y = DIR_ROT[t.dir];
+    }
+    for (const [id, m] of this.tankMeshes) if (!seen.has(id)) { this.mapGroup.remove(m); this.tankMeshes.delete(id); }
+
+    // bullets
+    const live = new Set<number>();
+    for (const b of w.bullets) {
+      live.add(b.id);
+      let m = this.bulletMeshes.get(b.id);
+      if (!m) {
+        m = this.place('shell', 0, 0, 0);
+        m.scale.setScalar(1.5);
+        this.bulletMeshes.set(b.id, m);
+      }
+      m.position.set(b.pos.x, 0.35, b.pos.y);
+      m.rotation.y = DIR_ROT[b.dir];
+    }
+    for (const [id, m] of this.bulletMeshes) if (!live.has(id)) { this.mapGroup.remove(m); this.bulletMeshes.delete(id); }
+
+    // Core: hide when destroyed
+    const core = this.mapGroup.getObjectByName('core');
+    if (core) core.visible = w.coreAlive;
+
+    this.particles.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
 }

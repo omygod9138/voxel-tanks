@@ -92,7 +92,9 @@ Movement is 4-directional and snaps to a half-tile grid for clean corridors.
 
 - **Voxel art** made in MagicaVoxel (`.vox`), loaded with three.js `VOXLoader`.
 - Scale: **16 voxels = 1 tile**. Tanks 14×14 voxels footprint.
-- Palette: one shared 32-color palette (to be defined), flat shading, soft shadows.
+- Palette: one shared 32-color palette (`src/art/palette.ts`), flat shading, soft shadows.
+- Models are authored in code (`src/art/models`) → `npm run art` writes `public/models/*.vox` (open/edit in MagicaVoxel). Gallery: `/models.html`.
+- Walls are 8×8×12 sub-blocks (4 per tile); tanks 16×16 models with a 14×14 body; Core 32×32; power-ups 12×3×12 standing badges.
 - Destruction: wall sub-blocks burst into small voxel particles.
 - Placeholder art until real models exist: coloured boxes.
 - Audio: original SFX (jsfxr-style generated), simple chiptune-ish loop.
@@ -128,8 +130,8 @@ flowchart TB
 
 ## 10. Roadmap
 
-1. ✅ Design doc + CI/CD (this)
-2. Playable prototype: one stage, player, Grunts, bricks, Core, win/lose
+1. ✅ Design doc + CI/CD
+2. ✅ Playable prototype: one stage, player, Grunts, bricks, Core, win/lose (+ voxel art v1)
 3. Content: all tiles, enemies, power-ups, stages, Vue HUD/menus, audio, voxel models
 4. Online co-op via WebRTC
 

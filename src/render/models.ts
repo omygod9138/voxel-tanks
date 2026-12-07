@@ -6,10 +6,12 @@ export const VOXEL = 1 / 16;
 
 export type ModelName =
   | 'player' | 'player_t1' | 'player_t2' | 'player_t3' | 'player2' | 'grunt' | 'scout' | 'bruiser' | 'sapper' | 'shell'
+  | 'cls_dart' | 'cls_bulwark' | 'cls_lance' | 'cls_breacher' | 'cls_skiff' | 'cls_howler' | 'cls_wrench'
   | 'brick' | 'steel' | 'water_0' | 'water_1' | 'foliage' | 'mud' | 'floor' | 'core' | 'pu_shellPlus';
 
 export const GAME_MODELS: ModelName[] = [
-  'player', 'player_t1', 'player_t2', 'player_t3', 'grunt', 'shell', 'pu_shellPlus', 'brick', 'steel', 'water_0', 'water_1', 'foliage', 'mud', 'floor', 'core',
+  'player', 'player_t1', 'player_t2', 'player_t3',
+  'cls_dart', 'cls_bulwark', 'cls_lance', 'cls_breacher', 'cls_skiff', 'cls_howler', 'cls_wrench', 'grunt', 'shell', 'pu_shellPlus', 'brick', 'steel', 'water_0', 'water_1', 'foliage', 'mud', 'floor', 'core',
 ];
 
 export type ModelSet = Record<ModelName, THREE.Mesh>;

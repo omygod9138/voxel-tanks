@@ -1,4 +1,5 @@
 import { hasSub, subBlocksTank, tileAt } from './map';
+import { BARRIER_COOLDOWN, LOB_SPLASH, REPAIR_EVERY, REPAIR_RANGE, TANK_CLASSES, type TankClass, type TankClassId } from './classes';
 import { Tile, type Bullet, type Dir, type InputCommand, type PowerUpKind, type Tank, type Vec2, type World } from './types';
 
 export const TICK_RATE = 60;
@@ -44,18 +45,27 @@ function overlaps(a: Vec2, b: Vec2): boolean {
   return Math.abs(a.x - b.x) < TANK_HALF * 2 && Math.abs(a.y - b.y) < TANK_HALF * 2;
 }
 
-function hitsWall(world: World, pos: Vec2): boolean {
-  const minX = Math.floor((pos.x - TANK_HALF) * 2);
-  const maxX = Math.floor((pos.x + TANK_HALF - 1e-6) * 2);
-  const minY = Math.floor((pos.y - TANK_HALF) * 2);
-  const maxY = Math.floor((pos.y + TANK_HALF - 1e-6) * 2);
+/** Class stats of a tank (enemies count as All-Rounders for terrain rules). */
+export function classOf(tank: Tank): TankClass {
+  return TANK_CLASSES[tank.team === 'player' ? tank.cls : 'vanguard'];
+}
+
+function footprint(pos: Vec2): [number, number, number, number] {
+  return [
+    Math.floor((pos.x - TANK_HALF) * 2), Math.floor((pos.x + TANK_HALF - 1e-6) * 2),
+    Math.floor((pos.y - TANK_HALF) * 2), Math.floor((pos.y + TANK_HALF - 1e-6) * 2),
+  ];
+}
+
+function hitsWall(world: World, pos: Vec2, amphibious = false): boolean {
+  const [minX, maxX, minY, maxY] = footprint(pos);
   for (let y = minY; y <= maxY; y++)
-    for (let x = minX; x <= maxX; x++) if (subBlocksTank(world, x, y)) return true;
+    for (let x = minX; x <= maxX; x++) if (subBlocksTank(world, x, y, amphibious)) return true;
   return false;
 }
 
 function blocked(world: World, tank: Tank, next: Vec2): boolean {
-  if (hitsWall(world, next)) return true;
+  if (hitsWall(world, next, !!classOf(tank).amphibious)) return true;
   return world.tanks.some((o) => o !== tank && overlaps(next, o.pos) && !overlaps(tank.pos, o.pos));
 }
 
@@ -63,6 +73,14 @@ const snap = (v: number) => Math.round(v * 2) / 2;
 
 /** Move one tick. Turning snaps the cross axis to the half-tile grid. Returns false if it could not move at all. */
 function moveTank(world: World, tank: Tank, dir: Dir): boolean {
+  const cls = classOf(tank);
+  if (tank.turnLock > 0) return false;
+  if (cls.turnDelay && dir !== tank.dir) {
+    // slow traverse: turning costs a pause before the tank can drive again
+    tank.dir = dir;
+    tank.turnLock = cls.turnDelay;
+    return false;
+  }
   const vertical = dir === 'up' || dir === 'down';
   if (vertical !== (tank.dir === 'up' || tank.dir === 'down')) {
     const snapped = vertical ? { x: snap(tank.pos.x), y: tank.pos.y } : { x: tank.pos.x, y: snap(tank.pos.y) };
@@ -70,8 +88,9 @@ function moveTank(world: World, tank: Tank, dir: Dir): boolean {
   }
   tank.dir = dir;
   const onMud = tileAt(world, Math.floor(tank.pos.x), Math.floor(tank.pos.y)) === Tile.Mud;
-  const dist = tank.speed * DT * (onMud ? 0.5 : 1);
+  const dist = tank.speed * DT * (onMud && !cls.mudProof ? 0.5 : 1);
   const v = DIR_VEC[dir];
+  if (cls.rams) ram(world, { x: tank.pos.x + v.x * dist, y: tank.pos.y + v.y * dist });
   // try the full step, then shorter ones, so tanks end up flush against walls
   for (let f = 1; f > 0.05; f /= 2) {
     const next = { x: tank.pos.x + v.x * dist * f, y: tank.pos.y + v.y * dist * f };
@@ -83,20 +102,40 @@ function moveTank(world: World, tank: Tank, dir: Dir): boolean {
   return false;
 }
 
-export function makeTank(world: World, id: string, team: Tank['team'], pos: Vec2, dir: Dir): Tank {
+/** Juggernaut: crush brick sub-blocks and foliage in the way. */
+function ram(world: World, next: Vec2): void {
+  const [minX, maxX, minY, maxY] = footprint(next);
+  for (let sy = minY; sy <= maxY; sy++)
+    for (let sx = minX; sx <= maxX; sx++) {
+      const tx = Math.floor(sx / 2), ty = Math.floor(sy / 2);
+      const tile = tileAt(world, tx, ty);
+      if (tile === Tile.Brick && hasSub(world, sx, sy)) {
+        world.sub[sy * world.width * 2 + sx] = 0;
+        clearEmptyWall(world, tx, ty);
+        world.events.push({ type: 'wallHit', pos: { x: (sx + 0.5) / 2, y: (sy + 0.5) / 2 }, tile });
+      } else if (tile === Tile.Foliage) {
+        world.tiles[ty * world.width + tx] = Tile.Empty;
+        world.events.push({ type: 'wallHit', pos: { x: tx + 0.5, y: ty + 0.5 }, tile });
+      }
+    }
+}
+
+export function makeTank(world: World, id: string, team: Tank['team'], pos: Vec2, dir: Dir, cls: TankClassId = 'vanguard'): Tank {
   const player = team === 'player';
+  const c = TANK_CLASSES[cls];
   return {
     id, team, kind: player ? 'player' : 'grunt',
     pos: { ...pos }, dir,
-    speed: player ? PLAYER_SPEED : GRUNT_SPEED,
-    hp: 1, cooldown: 0, tier: 0, carrier: false,
+    speed: player ? c.speed : GRUNT_SPEED,
+    hp: player ? c.hp : 1, cooldown: 0, tier: 0, carrier: false,
+    cls, turnLock: 0, abilityCd: 0,
     thinkIn: player ? 0 : 30 + Math.floor(random(world) * 60),
   };
 }
 
 /** Put the player tank on its spawn point. */
 export function spawnPlayer(world: World): Tank {
-  const t = makeTank(world, PLAYER_ID, 'player', world.playerSpawn, 'up');
+  const t = makeTank(world, PLAYER_ID, 'player', world.playerSpawn, 'up', world.playerClass);
   world.tanks.push(t);
   world.events.push({ type: 'spawn', pos: { ...t.pos }, tankId: t.id });
   return t;
@@ -109,7 +148,7 @@ export function maxShells(tank: Tank): number {
 
 function shellSpeed(tank: Tank): number {
   if (tank.team !== 'player') return ENEMY_BULLET_SPEED;
-  return tank.tier >= 1 ? FAST_BULLET_SPEED : PLAYER_BULLET_SPEED;
+  return classOf(tank).shellSpeed * (tank.tier >= 1 ? FAST_BULLET_SPEED / PLAYER_BULLET_SPEED : 1);
 }
 
 function fire(world: World, tank: Tank): void {
@@ -124,8 +163,59 @@ function fire(world: World, tank: Tank): void {
     dir: tank.dir,
     speed: shellSpeed(tank),
     tier: tank.tier,
+    ...(tank.team === 'player' ? playerShell(tank) : {}),
   });
-  tank.cooldown = FIRE_COOLDOWN;
+  tank.cooldown = tank.team === 'player' ? classOf(tank).cooldown : FIRE_COOLDOWN;
+}
+
+function playerShell(tank: Tank): Partial<Bullet> {
+  const c = classOf(tank);
+  const shell: Partial<Bullet> = { left: c.range, breaksSteel: tank.tier >= (c.steelAtTier ?? MAX_TIER) };
+  if (c.wideShells) shell.wide = true;
+  if (c.duelist) shell.duelist = true;
+  if (c.lobRange) shell.lob = { left: c.lobRange - 0.5, total: c.lobRange - 0.5 };
+  return shell;
+}
+
+/** Engineer: drop a full brick block on the tile in front, if it is open. */
+function dropBarrier(world: World, tank: Tank): void {
+  if (!classOf(tank).engineer || tank.abilityCd > 0) return;
+  const v = DIR_VEC[tank.dir];
+  const tx = Math.floor(tank.pos.x + v.x), ty = Math.floor(tank.pos.y + v.y);
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return;
+  if (world.tiles[ty * world.width + tx] !== Tile.Empty) return;
+  const centre = { x: tx + 0.5, y: ty + 0.5 };
+  if (world.tanks.some((t) => Math.abs(t.pos.x - centre.x) < 0.5 + TANK_HALF && Math.abs(t.pos.y - centre.y) < 0.5 + TANK_HALF)) return;
+  world.tiles[ty * world.width + tx] = Tile.Brick;
+  for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) world.sub[(ty * 2 + dy) * world.width * 2 + tx * 2 + dx] = 1;
+  world.events.push({ type: 'build', pos: centre });
+  tank.abilityCd = BARRIER_COOLDOWN;
+}
+
+/** Engineer near the Core: rebuild one missing sub-block of the Core's walls every REPAIR_EVERY ticks. */
+function repairBase(world: World): void {
+  const eng = world.tanks.find((t) => t.team === 'player' && classOf(t).engineer);
+  const core = eng && coreCentre(world);
+  if (!eng || !core || Math.abs(eng.pos.x - core.x) > REPAIR_RANGE || Math.abs(eng.pos.y - core.y) > REPAIR_RANGE) return;
+  if (world.repairIn > 0) { world.repairIn--; return; }
+  const W = world.width * 2;
+  for (const i of world.baseWalls) {
+    const tile = world.tiles[i];
+    if (tile !== Tile.Brick && tile !== Tile.Empty) continue;
+    const tx = i % world.width, ty = Math.floor(i / world.width);
+    for (let dy = 0; dy < 2; dy++)
+      for (let dx = 0; dx < 2; dx++) {
+        const sx = tx * 2 + dx, sy = ty * 2 + dy;
+        if (world.sub[sy * W + sx]) continue;
+        const c = { x: (sx + 0.5) / 2, y: (sy + 0.5) / 2 };
+        if (world.tanks.some((t) => Math.abs(t.pos.x - c.x) < TANK_HALF + 0.25 && Math.abs(t.pos.y - c.y) < TANK_HALF + 0.25)) continue;
+        world.tiles[i] = Tile.Brick;
+        world.sub[sy * W + sx] = 1;
+        world.events.push({ type: 'build', pos: c });
+        world.repairIn = REPAIR_EVERY;
+        return;
+      }
+  }
 }
 
 function spawnEnemies(world: World): void {
@@ -217,6 +307,15 @@ function updatePowerUps(world: World): void {
   }
 }
 
+/** Remove one wall sub-block if the shell can break it. */
+function breakSub(world: World, sx: number, sy: number, steel: boolean): void {
+  const tx = Math.floor(sx / 2), ty = Math.floor(sy / 2);
+  const tile = tileAt(world, tx, ty);
+  if (!hasSub(world, sx, sy) || !(tile === Tile.Brick || (tile === Tile.Steel && steel))) return;
+  world.sub[sy * world.width * 2 + sx] = 0;
+  clearEmptyWall(world, tx, ty);
+}
+
 /** Returns true if the bullet hit something solid (walls / Core / map edge). */
 function bulletHitsWall(world: World, b: Bullet): boolean {
   const { x, y } = b.pos;
@@ -225,12 +324,14 @@ function bulletHitsWall(world: World, b: Bullet): boolean {
     return true;
   }
   const vertical = b.dir === 'up' || b.dir === 'down';
-  const cells: [number, number][] = vertical
-    ? [[Math.floor((x - BULLET_HALF) * 2), Math.floor(y * 2)], [Math.floor((x + BULLET_HALF - 1e-6) * 2), Math.floor(y * 2)]]
-    : [[Math.floor(x * 2), Math.floor((y - BULLET_HALF) * 2)], [Math.floor(x * 2), Math.floor((y + BULLET_HALF - 1e-6) * 2)]];
+  const half = b.wide ? 1 : BULLET_HALF;
+  const cells: [number, number][] = [];
+  if (vertical) for (let sx = Math.floor((x - half) * 2); sx <= Math.floor((x + half - 1e-6) * 2); sx++) cells.push([sx, Math.floor(y * 2)]);
+  else for (let sy = Math.floor((y - half) * 2); sy <= Math.floor((y + half - 1e-6) * 2); sy++) cells.push([Math.floor(x * 2), sy]);
   let hit = false;
   let hitTile = Tile.Empty;
   const heavy = (b.tier ?? 0) >= MAX_TIER;
+  const steel = b.breaksSteel ?? heavy;
   for (const [sx, sy] of cells) {
     const tx = Math.floor(sx / 2), ty = Math.floor(sy / 2);
     const tile = tileAt(world, tx, ty);
@@ -245,14 +346,44 @@ function bulletHitsWall(world: World, b: Bullet): boolean {
     } else if ((tile === Tile.Brick || tile === Tile.Steel) && hasSub(world, sx, sy)) {
       hit = true;
       hitTile = tile;
-      if (tile === Tile.Brick || heavy) {
-        world.sub[sy * world.width * 2 + sx] = 0;
-        clearEmptyWall(world, tx, ty);
-      }
     }
   }
-  if (hit) world.events.push({ type: 'wallHit', pos: { ...b.pos }, tile: hitTile });
+  if (hit) {
+    // a wide (Siege) shell blasts 2 sub-rows deep across its whole width
+    const v = DIR_VEC[b.dir];
+    const depth = b.wide ? 2 : 1;
+    for (const [sx, sy] of cells) for (let d = 0; d < depth; d++) breakSub(world, sx + v.x * d, sy + v.y * d, steel);
+    world.events.push({ type: 'wallHit', pos: { ...b.pos }, tile: hitTile });
+  }
   return hit;
+}
+
+/** Artillery shell lands: splash enemy tanks and crack brick around the burst. */
+function burst(world: World, b: Bullet): void {
+  const p = b.pos;
+  world.events.push({ type: 'explode', pos: { ...p }, big: true });
+  for (let sy = Math.floor((p.y - 0.5) * 2); sy <= Math.floor((p.y + 0.5 - 1e-6) * 2); sy++)
+    for (let sx = Math.floor((p.x - 0.5) * 2); sx <= Math.floor((p.x + 0.5 - 1e-6) * 2); sx++)
+      if (sx >= 0 && sy >= 0 && sx < world.width * 2 && sy < world.height * 2) breakSub(world, sx, sy, !!b.breaksSteel);
+  for (const t of [...world.tanks]) {
+    if (t.team === b.team || Math.abs(t.pos.x - p.x) > LOB_SPLASH || Math.abs(t.pos.y - p.y) > LOB_SPLASH) continue;
+    damage(world, t);
+  }
+}
+
+function damage(world: World, target: Tank): void {
+  if (target.carrier) {
+    target.carrier = false;
+    dropPowerUp(world);
+  }
+  target.hp--;
+  if (target.hp <= 0) killTank(world, target);
+  else world.events.push({ type: 'explode', pos: { ...target.pos }, big: false });
+}
+
+/** Scout in foliage: enemy shells pass through. */
+function hidden(world: World, t: Tank): boolean {
+  return t.team === 'player' && !!classOf(t).stealth && tileAt(world, Math.floor(t.pos.x), Math.floor(t.pos.y)) === Tile.Foliage;
 }
 
 function killTank(world: World, tank: Tank): void {
@@ -269,28 +400,37 @@ function updateBullets(world: World): void {
   const dead = new Set<Bullet>();
   for (const b of world.bullets) {
     const v = DIR_VEC[b.dir];
-    b.pos = { x: b.pos.x + v.x * b.speed * DT, y: b.pos.y + v.y * b.speed * DT };
+    const d = b.speed * DT;
+    b.pos = { x: b.pos.x + v.x * d, y: b.pos.y + v.y * d };
+    if (b.lob) {
+      // arcs over walls and tanks; bursts at the end of its flight or at the map edge
+      b.lob.left -= d;
+      const off = b.pos.x < 0 || b.pos.y < 0 || b.pos.x >= world.width || b.pos.y >= world.height;
+      if (off) b.pos = { x: Math.min(Math.max(b.pos.x, 0.25), world.width - 0.25), y: Math.min(Math.max(b.pos.y, 0.25), world.height - 0.25) };
+      if (b.lob.left <= 0 || off) { dead.add(b); burst(world, b); }
+      continue;
+    }
     if (bulletHitsWall(world, b)) { dead.add(b); continue; }
     const target = world.tanks.find(
-      (t) => t.team !== b.team && Math.abs(t.pos.x - b.pos.x) < TANK_HALF && Math.abs(t.pos.y - b.pos.y) < TANK_HALF,
+      (t) => t.team !== b.team && Math.abs(t.pos.x - b.pos.x) < TANK_HALF && Math.abs(t.pos.y - b.pos.y) < TANK_HALF && !hidden(world, t),
     );
     if (target) {
       dead.add(b);
-      if (target.carrier) {
-        target.carrier = false;
-        dropPowerUp(world);
-      }
-      target.hp--;
-      if (target.hp <= 0) killTank(world, target);
-      else world.events.push({ type: 'explode', pos: { ...b.pos }, big: false });
+      damage(world, target);
+      continue;
+    }
+    if (b.left !== undefined && (b.left -= d) <= 0) {
+      dead.add(b);
+      world.events.push({ type: 'fizzle', pos: { ...b.pos } });
     }
   }
   // opposing shells cancel each other out
   for (const a of world.bullets)
     for (const b of world.bullets)
-      if (a.team === 'player' && b.team === 'enemy' && !dead.has(a) && !dead.has(b) &&
+      if (a.team === 'player' && b.team === 'enemy' && !a.lob && !dead.has(a) && !dead.has(b) &&
           Math.abs(a.pos.x - b.pos.x) < 0.3 && Math.abs(a.pos.y - b.pos.y) < 0.3) {
-        dead.add(a); dead.add(b);
+        if (!a.duelist) dead.add(a);
+        dead.add(b);
         world.events.push({ type: 'explode', pos: { ...a.pos }, big: false });
       }
   if (dead.size) world.bullets = world.bullets.filter((b) => !dead.has(b));
@@ -308,11 +448,17 @@ export function step(world: World, inputs: InputCommand[]): World {
     if (!tank) continue;
     if (cmd.move) moveTank(world, tank, cmd.move);
     if (cmd.fire) fire(world, tank);
+    if (cmd.alt) dropBarrier(world, tank);
   }
+  repairBase(world);
   for (const t of [...world.tanks]) if (t.team === 'enemy') thinkGrunt(world, t);
   updateBullets(world);
   updatePowerUps(world);
-  for (const t of world.tanks) if (t.cooldown > 0) t.cooldown--;
+  for (const t of world.tanks) {
+    if (t.cooldown > 0) t.cooldown--;
+    if (t.turnLock > 0) t.turnLock--;
+    if (t.abilityCd > 0) t.abilityCd--;
+  }
 
   if (world.status === 'playing' && world.enemySpawns.length > 0 && world.enemiesLeft <= 0 && !world.tanks.some((t) => t.team === 'enemy')) {
     world.status = 'won';

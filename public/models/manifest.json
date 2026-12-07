@@ -118,6 +118,152 @@
       "voxels": 16
     }
   ],
+  "classes": [
+    {
+      "name": "cls_vanguard",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 1034
+    },
+    {
+      "name": "cls_dart",
+      "size": [
+        16,
+        16,
+        8
+      ],
+      "voxels": 487
+    },
+    {
+      "name": "cls_bulwark",
+      "size": [
+        16,
+        16,
+        12
+      ],
+      "voxels": 1444
+    },
+    {
+      "name": "cls_lance",
+      "size": [
+        16,
+        16,
+        9
+      ],
+      "voxels": 621
+    },
+    {
+      "name": "cls_breacher",
+      "size": [
+        16,
+        16,
+        11
+      ],
+      "voxels": 1188
+    },
+    {
+      "name": "cls_skiff",
+      "size": [
+        16,
+        16,
+        9
+      ],
+      "voxels": 966
+    },
+    {
+      "name": "cls_howler",
+      "size": [
+        16,
+        16,
+        13
+      ],
+      "voxels": 997
+    },
+    {
+      "name": "cls_wrench",
+      "size": [
+        16,
+        16,
+        12
+      ],
+      "voxels": 945
+    },
+    {
+      "name": "cls_vanguard_p2",
+      "size": [
+        16,
+        16,
+        10
+      ],
+      "voxels": 1034
+    },
+    {
+      "name": "cls_dart_p2",
+      "size": [
+        16,
+        16,
+        8
+      ],
+      "voxels": 487
+    },
+    {
+      "name": "cls_bulwark_p2",
+      "size": [
+        16,
+        16,
+        12
+      ],
+      "voxels": 1444
+    },
+    {
+      "name": "cls_lance_p2",
+      "size": [
+        16,
+        16,
+        9
+      ],
+      "voxels": 621
+    },
+    {
+      "name": "cls_breacher_p2",
+      "size": [
+        16,
+        16,
+        11
+      ],
+      "voxels": 1188
+    },
+    {
+      "name": "cls_skiff_p2",
+      "size": [
+        16,
+        16,
+        9
+      ],
+      "voxels": 966
+    },
+    {
+      "name": "cls_howler_p2",
+      "size": [
+        16,
+        16,
+        13
+      ],
+      "voxels": 997
+    },
+    {
+      "name": "cls_wrench_p2",
+      "size": [
+        16,
+        16,
+        12
+      ],
+      "voxels": 945
+    }
+  ],
   "tiles": [
     {
       "name": "brick",

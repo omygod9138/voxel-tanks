@@ -113,6 +113,31 @@ async function diorama(el: HTMLElement): Promise<View> {
   return { el, scene, camera };
 }
 
+/** Player classes side by side, in profile and from the game camera. */
+async function lineup(el: HTMLElement): Promise<View> {
+  const scene = new THREE.Scene();
+  lights(scene, 6);
+  const ids = ['vanguard', 'dart', 'bulwark', 'lance', 'breacher', 'skiff', 'howler', 'wrench'];
+  const meshes = await Promise.all(ids.map((id) => loadModel(`cls_${id}`)));
+  meshes.forEach((mesh, i) => {
+    const side = mesh.clone();
+    side.position.set((i - 3.5) * 1.15, 0, -0.7);
+    side.rotation.y = -Math.PI / 2;
+    const top = mesh.clone();
+    top.position.set((i - 3.5) * 1.15, 0, 0.7);
+    top.rotation.y = Math.PI;
+    scene.add(side, top);
+  });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(12, 4), new THREE.ShadowMaterial({ opacity: 0.35 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  camera.position.set(0, 3.9, 4.3);
+  camera.lookAt(0, 0, 0.1);
+  return { el, scene, camera };
+}
+
 async function main(): Promise<void> {
   const canvas = document.getElementById('c') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -143,9 +168,11 @@ async function main(): Promise<void> {
       cell.innerHTML = `<span>${item.name}</span><small>${item.size.join('×')}</small>`;
       grid.appendChild(cell);
       // tanks: show the front three-quarter; everything else faces the camera
-      views.push(turntable(cell, await loadModel(item.name), item.size, group === 'tanks' ? Math.PI - 0.6 : -0.4));
+      views.push(turntable(cell, await loadModel(item.name), item.size, group === 'tanks' || group === 'classes' ? Math.PI - 0.6 : -0.4));
     }
   }
+  const lu = document.querySelector('[data-lineup]') as HTMLElement | null;
+  if (lu) views.unshift(await lineup(lu));
   views.unshift(await diorama(document.querySelector('[data-diorama]') as HTMLElement));
 
   const timer = new THREE.Timer();

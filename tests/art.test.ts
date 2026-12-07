@@ -22,8 +22,9 @@ describe('voxel art', () => {
   });
 
   it('models respect the tile scale (16 voxels per tile)', () => {
-    const { tanks, tiles, base, powerups } = allModels();
-    for (const t of tanks.filter((m) => m.name !== 'shell')) {
+    const { tanks, classes, tiles, base, powerups } = allModels();
+    expect(classes).toHaveLength(16);
+    for (const t of [...tanks, ...classes].filter((m) => m.name !== 'shell')) {
       expect([t.sx, t.sy]).toEqual([16, 16]);
       // body stays inside the 14×14 footprint (1-voxel margin), except barrels/blades at the front
       for (let z = 0; z < t.sz; z++)

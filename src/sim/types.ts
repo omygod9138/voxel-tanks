@@ -30,6 +30,20 @@ export interface Tank {
   cooldown: number;
   /** Enemy AI: ticks until it reconsiders its direction. */
   thinkIn: number;
+  /** Player weapon tier 0–3 (Shell+ pickups). Lost on death. */
+  tier: number;
+  /** Enemy flashes and drops a power-up when hit. */
+  carrier: boolean;
+}
+
+export type PowerUpKind = 'shellPlus';
+
+export interface PowerUp {
+  id: number;
+  kind: PowerUpKind;
+  pos: Vec2; // tile centre
+  /** Ticks until it disappears. */
+  ttl: number;
 }
 
 export interface Bullet {
@@ -39,12 +53,16 @@ export interface Bullet {
   pos: Vec2;
   dir: Dir;
   speed: number;
+  /** Weapon tier of the tank that fired it (0 if omitted). Tier 3 breaks steel and clears foliage. */
+  tier?: number;
 }
 
 export type SimEvent =
   | { type: 'explode'; pos: Vec2; big: boolean }
   | { type: 'wallHit'; pos: Vec2; tile: Tile }
-  | { type: 'spawn'; pos: Vec2; tankId: string };
+  | { type: 'spawn'; pos: Vec2; tankId: string }
+  | { type: 'powerUp'; pos: Vec2; kind: PowerUpKind }
+  | { type: 'pickup'; pos: Vec2; kind: PowerUpKind; tankId: string; tier: number };
 
 export type Status = 'playing' | 'won' | 'lost';
 
@@ -59,6 +77,9 @@ export interface World {
   sub: Uint8Array;
   tanks: Tank[];
   bullets: Bullet[];
+  powerUps: PowerUp[];
+  /** Enemies spawned so far this stage (every CARRIER_EVERY-th is a carrier). */
+  enemiesSpawned: number;
   tick: number;
   status: Status;
   coreAlive: boolean;

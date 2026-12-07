@@ -1,4 +1,4 @@
-import { DT, parseMap, spawnPlayer, step, PLAYER_ID, type Dir, type SimEvent, type World } from './sim';
+import { DT, MAX_TIER, parseMap, spawnPlayer, step, PLAYER_ID, type Dir, type SimEvent, type World } from './sim';
 import { SceneRenderer } from './render/scene';
 import { STAGES } from './stages';
 
@@ -50,7 +50,9 @@ window.addEventListener('blur', () => { held.length = 0; firing = false; });
 
 function updateHud(): void {
   const enemiesOnMap = world.tanks.filter((t) => t.team === 'enemy').length;
-  hud.textContent = `${STAGES[0].name}  ·  Lives ${'♥'.repeat(Math.max(world.lives, 0))}  ·  Enemies ${world.enemiesLeft + enemiesOnMap}`;
+  const tier = world.tanks.find((t) => t.id === PLAYER_ID)?.tier ?? 0;
+  const gun = '★'.repeat(tier) + '☆'.repeat(MAX_TIER - tier);
+  hud.textContent = `${STAGES[0].name}  ·  Lives ${'♥'.repeat(Math.max(world.lives, 0))}  ·  Gun ${gun}  ·  Enemies ${world.enemiesLeft + enemiesOnMap}`;
   let msg = '';
   if (world.status === 'won') msg = 'STAGE CLEAR<small>Enter to play again</small>';
   else if (world.status === 'lost') msg = `${world.coreAlive ? 'OUT OF LIVES' : 'CORE DESTROYED'}<small>Enter to retry</small>`;

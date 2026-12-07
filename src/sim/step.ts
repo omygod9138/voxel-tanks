@@ -1,5 +1,5 @@
 import { hasSub, subBlocksTank, tileAt } from './map';
-import { Tile, type Bullet, type Dir, type InputCommand, type Tank, type Vec2, type World } from './types';
+import { Tile, type Bullet, type Dir, type InputCommand, type PowerUpKind, type Tank, type Vec2, type World } from './types';
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
@@ -14,6 +14,14 @@ export const MAX_ENEMIES_ALIVE = 4;
 export const SPAWN_INTERVAL = 150; // ticks
 /** Bullets are half a tile wide: they hit two wall sub-blocks side by side. */
 const BULLET_HALF = 0.25;
+/** Player weapon tiers: 0 base · 1 fast shells · 2 two shells in flight · 3 shells break steel. */
+export const MAX_TIER = 3;
+export const FAST_BULLET_SPEED = 13.5;
+/** Every Nth enemy of a stage is a flashing carrier that drops a power-up when hit. */
+export const CARRIER_EVERY = 4;
+export const POWERUP_TTL = 20 * TICK_RATE;
+/** Distance (tiles, per axis) at which a tank collects a power-up. */
+const PICKUP_RANGE = 0.7;
 export const PLAYER_ID = 'p1';
 
 export const DIR_VEC: Record<Dir, Vec2> = {
@@ -81,7 +89,7 @@ export function makeTank(world: World, id: string, team: Tank['team'], pos: Vec2
     id, team, kind: player ? 'player' : 'grunt',
     pos: { ...pos }, dir,
     speed: player ? PLAYER_SPEED : GRUNT_SPEED,
-    hp: 1, cooldown: 0,
+    hp: 1, cooldown: 0, tier: 0, carrier: false,
     thinkIn: player ? 0 : 30 + Math.floor(random(world) * 60),
   };
 }
@@ -94,9 +102,19 @@ export function spawnPlayer(world: World): Tank {
   return t;
 }
 
+/** Shells a tank may have in flight at once. */
+export function maxShells(tank: Tank): number {
+  return tank.tier >= 2 ? 2 : 1;
+}
+
+function shellSpeed(tank: Tank): number {
+  if (tank.team !== 'player') return ENEMY_BULLET_SPEED;
+  return tank.tier >= 1 ? FAST_BULLET_SPEED : PLAYER_BULLET_SPEED;
+}
+
 function fire(world: World, tank: Tank): void {
   if (tank.cooldown > 0) return;
-  if (world.bullets.some((b) => b.ownerId === tank.id)) return; // one shell in flight per tank
+  if (world.bullets.filter((b) => b.ownerId === tank.id).length >= maxShells(tank)) return;
   const v = DIR_VEC[tank.dir];
   world.bullets.push({
     id: world.nextId++,
@@ -104,7 +122,8 @@ function fire(world: World, tank: Tank): void {
     team: tank.team,
     pos: { x: tank.pos.x + v.x * 0.5, y: tank.pos.y + v.y * 0.5 },
     dir: tank.dir,
-    speed: tank.team === 'player' ? PLAYER_BULLET_SPEED : ENEMY_BULLET_SPEED,
+    speed: shellSpeed(tank),
+    tier: tank.tier,
   });
   tank.cooldown = FIRE_COOLDOWN;
 }
@@ -118,6 +137,8 @@ function spawnEnemies(world: World): void {
     const pos = world.enemySpawns[(world.enemiesLeft + i) % n];
     if (world.tanks.some((t) => overlaps(t.pos, pos))) continue;
     const t = makeTank(world, `e${world.nextId++}`, 'enemy', pos, 'down');
+    world.enemiesSpawned++;
+    t.carrier = world.enemiesSpawned % CARRIER_EVERY === 0;
     world.tanks.push(t);
     world.events.push({ type: 'spawn', pos: { ...pos }, tankId: t.id });
     world.enemiesLeft--;
@@ -168,6 +189,34 @@ function destroyCore(world: World): void {
   if (c) world.events.push({ type: 'explode', pos: c, big: true });
 }
 
+/** Drop a power-up on a random open tile (replaces any power-up already on the map). */
+export function dropPowerUp(world: World, kind: PowerUpKind = 'shellPlus'): void {
+  const open = (i: number) => world.tiles[i] === Tile.Empty || world.tiles[i] === Tile.Foliage || world.tiles[i] === Tile.Mud;
+  const candidates = world.tiles.map((_, i) => i).filter(open);
+  if (!candidates.length) return;
+  const i = candidates[Math.floor(random(world) * candidates.length)];
+  const pos = { x: (i % world.width) + 0.5, y: Math.floor(i / world.width) + 0.5 };
+  world.powerUps = [{ id: world.nextId++, kind, pos, ttl: POWERUP_TTL }];
+  world.events.push({ type: 'powerUp', pos: { ...pos }, kind });
+}
+
+function applyPowerUp(tank: Tank, kind: PowerUpKind): void {
+  if (kind === 'shellPlus') tank.tier = Math.min(MAX_TIER, tank.tier + 1);
+}
+
+function updatePowerUps(world: World): void {
+  for (const p of [...world.powerUps]) {
+    const taker = world.tanks.find(
+      (t) => t.team === 'player' && Math.abs(t.pos.x - p.pos.x) < PICKUP_RANGE && Math.abs(t.pos.y - p.pos.y) < PICKUP_RANGE,
+    );
+    if (taker) {
+      applyPowerUp(taker, p.kind);
+      world.events.push({ type: 'pickup', pos: { ...p.pos }, kind: p.kind, tankId: taker.id, tier: taker.tier });
+    }
+    if (taker || --p.ttl <= 0) world.powerUps.splice(world.powerUps.indexOf(p), 1);
+  }
+}
+
 /** Returns true if the bullet hit something solid (walls / Core / map edge). */
 function bulletHitsWall(world: World, b: Bullet): boolean {
   const { x, y } = b.pos;
@@ -181,17 +230,22 @@ function bulletHitsWall(world: World, b: Bullet): boolean {
     : [[Math.floor(x * 2), Math.floor((y - BULLET_HALF) * 2)], [Math.floor(x * 2), Math.floor((y + BULLET_HALF - 1e-6) * 2)]];
   let hit = false;
   let hitTile = Tile.Empty;
+  const heavy = (b.tier ?? 0) >= MAX_TIER;
   for (const [sx, sy] of cells) {
     const tx = Math.floor(sx / 2), ty = Math.floor(sy / 2);
     const tile = tileAt(world, tx, ty);
-    if (tile === Tile.Core) {
+    if (tile === Tile.Foliage && heavy) {
+      // heavy shells shred foliage and fly on
+      world.tiles[ty * world.width + tx] = Tile.Empty;
+      world.events.push({ type: 'wallHit', pos: { x: tx + 0.5, y: ty + 0.5 }, tile });
+    } else if (tile === Tile.Core) {
       destroyCore(world);
       hit = true;
       hitTile = tile;
     } else if ((tile === Tile.Brick || tile === Tile.Steel) && hasSub(world, sx, sy)) {
       hit = true;
       hitTile = tile;
-      if (tile === Tile.Brick) {
+      if (tile === Tile.Brick || heavy) {
         world.sub[sy * world.width * 2 + sx] = 0;
         clearEmptyWall(world, tx, ty);
       }
@@ -222,6 +276,10 @@ function updateBullets(world: World): void {
     );
     if (target) {
       dead.add(b);
+      if (target.carrier) {
+        target.carrier = false;
+        dropPowerUp(world);
+      }
       target.hp--;
       if (target.hp <= 0) killTank(world, target);
       else world.events.push({ type: 'explode', pos: { ...b.pos }, big: false });
@@ -253,6 +311,7 @@ export function step(world: World, inputs: InputCommand[]): World {
   }
   for (const t of [...world.tanks]) if (t.team === 'enemy') thinkGrunt(world, t);
   updateBullets(world);
+  updatePowerUps(world);
   for (const t of world.tanks) if (t.cooldown > 0) t.cooldown--;
 
   if (world.status === 'playing' && world.enemySpawns.length > 0 && world.enemiesLeft <= 0 && !world.tanks.some((t) => t.team === 'enemy')) {

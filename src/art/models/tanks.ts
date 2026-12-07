@@ -33,12 +33,24 @@ function barrel(m: VoxelModel, x: number, y0: number, y1: number, z: number, thi
   m.box(x - 1 + (thick === 2 ? 0 : 0), y1, z, x + thick - 1, y1, z + thick - 1, 'iron');
 }
 
-/** Player tank. `scheme` swaps gold (P1) for teal (P2). */
-export function playerTank(scheme: 'p1' | 'p2' = 'p1'): VoxelModel {
+export type Tier = 0 | 1 | 2 | 3;
+export const TIERS: Tier[] = [0, 1, 2, 3];
+
+/** Model file name for a player tank: `player`, `player_t2`, `player2_t3`… */
+export function playerModelName(scheme: 'p1' | 'p2', tier: Tier = 0): string {
+  const base = scheme === 'p1' ? 'player' : 'player2';
+  return tier ? `${base}_t${tier}` : base;
+}
+
+/**
+ * Player tank. `scheme` swaps gold (P1) for teal (P2).
+ * `tier` = weapon upgrade: 1 muzzle brake + vents, 2 twin barrels, 3 heavy twin guns + armour skirts.
+ */
+export function playerTank(scheme: 'p1' | 'p2' = 'p1', tier: Tier = 0): VoxelModel {
   const c = scheme === 'p1'
     ? { main: 'gold', dark: 'goldDark', light: 'goldLight' } as const
     : { main: 'teal', dark: 'tealDark', light: 'tealLight' } as const;
-  const m = new VoxelModel(scheme === 'p1' ? 'player' : 'player2', 16, 16, 10);
+  const m = new VoxelModel(playerModelName(scheme, tier), 16, 16, 10);
 
   treads(m, { x0: 1, w: 3, y0: 1, y1: 14, h: 4 });
   // hull
@@ -63,9 +75,37 @@ export function playerTank(scheme: 'p1' | 'p2' = 'p1'): VoxelModel {
   m.set(6, 7, 8, 'silver');
   // stripe across turret
   m.box(5, 9, 5, 7, 9, 7, c.light);
+  if (tier >= 3) {
+    // armour skirts over the treads + raised turret ridge
+    m.box(1, 3, 2, 1, 12, 3, 'silver');
+    m.box(1, 3, 3, 1, 12, 3, 'steel');
+    m.box(6, 6, 8, 7, 9, 8, c.dark);
+    m.set(6, 7, 8, 'silver');
+  }
+  if (tier >= 1) {
+    // cooling vents on the rear deck
+    m.box(5, 2, 5, 6, 3, 5, 'ink');
+    m.set(5, 2, 5, 'orange');
+  }
   m.mirrorX();
-  barrel(m, 7, 11, 15, 6, 2);
-  m.box(7, 11, 6, 8, 11, 7, c.dark); // mantlet
+  if (tier <= 1) {
+    barrel(m, 7, 11, 15, 6, 2);
+    m.box(7, 11, 6, 8, 11, 7, c.dark); // mantlet
+    if (tier === 1) {
+      m.box(6, 14, 6, 9, 14, 7, 'iron'); // muzzle brake
+      m.box(7, 12, 7, 8, 12, 7, c.light); // bore stripe
+    }
+  } else if (tier === 2) {
+    barrel(m, 6, 11, 15, 6, 1);
+    barrel(m, 9, 11, 15, 6, 1);
+    m.box(5, 11, 6, 10, 11, 7, c.dark);
+  } else {
+    barrel(m, 5, 11, 15, 6, 2, 'silver');
+    barrel(m, 9, 11, 15, 6, 2, 'silver');
+    m.box(4, 11, 5, 11, 11, 7, c.dark);
+    m.box(5, 13, 8, 6, 13, 8, c.light);
+    m.box(9, 13, 8, 10, 13, 8, c.light);
+  }
   // antenna (left only, after mirror)
   m.box(5, 6, 8, 5, 6, 9, 'ink');
   return m;

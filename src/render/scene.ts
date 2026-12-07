@@ -1,11 +1,16 @@
 import * as THREE from 'three';
-import { Tile, type Dir, type SimEvent, type World } from '../sim';
+import { Tile, type Dir, type SimEvent, type Tank, type World } from '../sim';
 import { PALETTE } from '../art/palette';
 import { loadModels, VOXEL, type ModelSet } from './models';
 import { Particles } from './particles';
 
 const DIR_ROT: Record<Dir, number> = { up: 0, down: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 };
 const P = PALETTE;
+const PLAYER_TIER_MODELS = ['player', 'player_t1', 'player_t2', 'player_t3'] as const;
+
+function tankModel(t: Tank): keyof ModelSet {
+  return t.kind === 'player' ? PLAYER_TIER_MODELS[Math.min(t.tier, 3)] : 'grunt';
+}
 
 /** Voxel renderer. Reads sim state, never writes it. */
 export class SceneRenderer {
@@ -18,6 +23,8 @@ export class SceneRenderer {
   private readonly waterFrames: [THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group()];
   private readonly tankMeshes = new Map<string, THREE.Object3D>();
   private readonly bulletMeshes = new Map<number, THREE.Object3D>();
+  private readonly powerUpMeshes = new Map<number, THREE.Object3D>();
+  private readonly foliageMeshes = new Map<number, THREE.Object3D>();
   private time = 0;
   private world!: World;
 
@@ -49,6 +56,8 @@ export class SceneRenderer {
     this.subMeshes.clear();
     this.tankMeshes.clear();
     this.bulletMeshes.clear();
+    this.powerUpMeshes.clear();
+    this.foliageMeshes.clear();
     this.waterFrames[0] = new THREE.Group();
     this.waterFrames[1] = new THREE.Group();
     this.mapGroup.add(...this.waterFrames);
@@ -102,7 +111,7 @@ export class SceneRenderer {
         return;
       }
       this.place(tile === Tile.Mud ? 'mud' : 'floor', cx, cz);
-      if (tile === Tile.Foliage) this.place('foliage', cx, cz, VOXEL);
+      if (tile === Tile.Foliage) this.foliageMeshes.set(i, this.place('foliage', cx, cz, VOXEL));
       if (tile === Tile.Core) { coreX += cx; coreZ += cz; coreN++; }
       if (tile === Tile.Brick || tile === Tile.Steel) {
         for (let dy = 0; dy < 2; dy++)
@@ -148,6 +157,10 @@ export class SceneRenderer {
         const brick = e.tile === Tile.Brick;
         this.particles.burst(e.pos.x, 0.45, e.pos.y, brick ? [P.brick, P.brickDark, P.mortar] : [P.silver, P.goldLight],
           brick ? 18 : 6, brick ? 1.6 : 1);
+      } else if (e.type === 'pickup') {
+        this.particles.burst(e.pos.x, 0.4, e.pos.y, [P.gold, P.goldLight, P.white], 40, 2);
+      } else if (e.type === 'powerUp') {
+        this.particles.burst(e.pos.x, 0.3, e.pos.y, [P.goldLight, P.white], 16, 1);
       } else if (e.type === 'spawn') {
         this.particles.burst(e.pos.x, 0.1, e.pos.y, [P.cyan, P.white], 20, 1.2);
       }
@@ -170,15 +183,30 @@ export class SceneRenderer {
       this.subMeshes.delete(si);
     }
 
-    // tanks
+    // foliage shredded by heavy shells
+    for (const [i, mesh] of this.foliageMeshes) {
+      if (w.tiles[i] === Tile.Foliage) continue;
+      this.mapGroup.remove(mesh);
+      this.foliageMeshes.delete(i);
+    }
+
+    // tanks (player model follows weapon tier; carriers flash red)
     const seen = new Set<string>();
+    const flashOn = Math.floor(this.time * 6) % 2 === 0;
     for (const t of w.tanks) {
       seen.add(t.id);
+      const model = tankModel(t);
       let m = this.tankMeshes.get(t.id);
+      if (m && m.userData.model !== model) { this.mapGroup.remove(m); m = undefined; }
       if (!m) {
-        m = this.place(t.kind === 'player' ? 'player' : 'grunt', 0, 0, VOXEL);
+        const mesh = this.place(model, 0, 0, VOXEL);
+        mesh.userData.model = model;
+        if (t.carrier) mesh.material = (mesh.material as THREE.MeshStandardMaterial).clone();
+        m = mesh;
         this.tankMeshes.set(t.id, m);
       }
+      const mat = (m as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      if (mat !== this.models[model].material) mat.emissive.setHex(t.carrier && flashOn ? 0xb01818 : 0x000000);
       m.position.set(t.pos.x, VOXEL, t.pos.y);
       m.rotation.y = DIR_ROT[t.dir];
     }
@@ -198,6 +226,22 @@ export class SceneRenderer {
       m.rotation.y = DIR_ROT[b.dir];
     }
     for (const [id, m] of this.bulletMeshes) if (!live.has(id)) { this.mapGroup.remove(m); this.bulletMeshes.delete(id); }
+
+    // power-ups: hover, spin, blink in their last 3 s
+    const pus = new Set<number>();
+    for (const p of w.powerUps) {
+      pus.add(p.id);
+      let m = this.powerUpMeshes.get(p.id);
+      if (!m) {
+        m = this.place('pu_shellPlus', 0, 0, 0);
+        m.scale.setScalar(1.3);
+        this.powerUpMeshes.set(p.id, m);
+      }
+      m.position.set(p.pos.x, 0.35 + Math.sin(this.time * 3) * 0.06, p.pos.y);
+      m.rotation.y = this.time * 1.8;
+      m.visible = p.ttl > 180 || Math.floor(this.time * 8) % 2 === 0;
+    }
+    for (const [id, m] of this.powerUpMeshes) if (!pus.has(id)) { this.mapGroup.remove(m); this.powerUpMeshes.delete(id); }
 
     // Core: hide when destroyed
     const core = this.mapGroup.getObjectByName('core');
